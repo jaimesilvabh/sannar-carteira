@@ -24,7 +24,7 @@ interface DashboardColaborador {
   capacidadeMaximaPontos: number | null;
   cargaRelativa: number | null;
   custoPorPonto: number | null;
-  raioXPorCriterio: { criterioId: string; nome: string; distribuicao: Record<number, number> }[];
+  raioXPorCriterio: { criterioId: string; nome: string; distribuicao: Record<number, number>; opcoes?: { valor: number; descricao: string }[] }[];
   heatmapEficiencia: { mes: number; eficiencia: number | null }[];
   produtividadeMedia: number | null;
   carteiraAnalitica: { clienteId: string; nome: string; contato: string | null; tipos: string[]; nivel: string | null; pontuacaoTotal: number; desde: string }[];
@@ -138,8 +138,12 @@ export function ColaboradorDetail() {
               <div key={c.criterioId}>
                 <p className="mb-1 font-medium text-slate-600">{c.nome}</p>
                 <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((v) => (
-                    <div key={v} className="flex-1 rounded bg-slate-100 px-1 py-0.5 text-center">
+                  {(c.opcoes && c.opcoes.length > 0 ? c.opcoes.map((o) => o.valor) : [1, 2, 3, 4, 5]).map((v) => (
+                    <div
+                      key={v}
+                      className="flex-1 rounded bg-slate-100 px-1 py-0.5 text-center"
+                      title={c.opcoes?.find((o) => o.valor === v)?.descricao || undefined}
+                    >
                       <div className="text-slate-400">{v}</div>
                       <div className="font-semibold text-slate-700">{c.distribuicao[v] ?? 0}</div>
                     </div>

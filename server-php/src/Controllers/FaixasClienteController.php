@@ -8,6 +8,7 @@ use Sannar\Database;
 use Sannar\Http;
 use Sannar\HttpException;
 use Sannar\Rbac;
+use Sannar\Services\OpcoesCriterio;
 use Sannar\Uuid;
 
 class FaixasClienteController
@@ -54,19 +55,36 @@ class FaixasClienteController
         Rbac::assertNucleoAccess($nucleoId);
 
         $pdo = Database::get();
-        $stmt = $pdo->prepare('SELECT peso FROM criteriocliente WHERE nucleoId = ? AND ativo = 1');
+        $stmt = $pdo->prepare('SELECT id, peso FROM criteriocliente WHERE nucleoId = ? AND ativo = 1');
         $stmt->execute([$nucleoId]);
-        $pesos = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-        $somaPesos = array_sum($pesos);
+        $criterios = $stmt->fetchAll();
+        $somaPesos = array_sum(array_map(fn($c) => (float) $c['peso'], $criterios));
         if ($somaPesos <= 0) {
             throw new HttpException(400, 'Não há critérios ativos com peso neste núcleo para calibrar as faixas.');
         }
 
+        // Menor e maior pontuação possíveis, considerando as opções de resposta de cada critério
+        // (com as 5 opções padrão, notas 1 a 5, isso dá somaPesos×1 e somaPesos×5).
+        $opcoes = OpcoesCriterio::porCriterios(array_column($criterios, 'id'));
+        $minimo = 0.0;
+        $maximo = 0.0;
+        foreach ($criterios as $c) {
+            $notas = array_map(fn($o) => $o['valor'], $opcoes[$c['id']] ?? []);
+            if (count($notas) === 0) {
+                $notas = [1, 5];
+            }
+            $minimo += min($notas) * (float) $c['peso'];
+            $maximo += max($notas) * (float) $c['peso'];
+        }
+
+        // A escala é dividida em 4 partes iguais. Com notas 1 a 5 isso equivale à regra de sempre:
+        // N1 = nota média < 2, N2 = 2–3, N3 = 3–4, N4 = 4–5.
+        $passo = ($maximo - $minimo) / 4;
         $novasFaixas = [
-            ['nivel' => 'N1', 'min' => 0, 'max' => $somaPesos * 2],
-            ['nivel' => 'N2', 'min' => $somaPesos * 2, 'max' => $somaPesos * 3],
-            ['nivel' => 'N3', 'min' => $somaPesos * 3, 'max' => $somaPesos * 4],
-            ['nivel' => 'N4', 'min' => $somaPesos * 4, 'max' => $somaPesos * 5],
+            ['nivel' => 'N1', 'min' => 0, 'max' => $minimo + $passo],
+            ['nivel' => 'N2', 'min' => $minimo + $passo, 'max' => $minimo + 2 * $passo],
+            ['nivel' => 'N3', 'min' => $minimo + 2 * $passo, 'max' => $minimo + 3 * $passo],
+            ['nivel' => 'N4', 'min' => $minimo + 3 * $passo, 'max' => $maximo],
         ];
 
         foreach ($novasFaixas as $f) {
@@ -82,7 +100,7 @@ class FaixasClienteController
             }
         }
 
-        Audit::registrar('RECALIBRAR_FAIXAS', 'FaixaNivelCliente', null, ['nucleoId' => $nucleoId, 'somaPesos' => $somaPesos]);
-        Http::json(['somaPesos' => $somaPesos, 'faixas' => $novasFaixas]);
+        Audit::registrar('RECALIBRAR_FAIXAS', 'FaixaNivelCliente', null, ['nucleoId' => $nucleoId, 'somaPesos' => $somaPesos, 'pontuacaoMinima' => $minimo, 'pontuacaoMaxima' => $maximo]);
+        Http::json(['somaPesos' => $somaPesos, 'pontuacaoMinima' => $minimo, 'pontuacaoMaxima' => $maximo, 'faixas' => $novasFaixas]);
     }
 }

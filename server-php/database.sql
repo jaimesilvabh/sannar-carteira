@@ -43,6 +43,19 @@ CREATE TABLE IF NOT EXISTS criteriocliente (
   FOREIGN KEY (nucleoId) REFERENCES nucleo(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Opções de resposta de cada critério (ex.: nota 1 = "0 a 5 funcionários"). valor = nota usada no
+-- cálculo (nota × peso). O sistema cria esta tabela e as 5 opções padrão (1 a 5) sozinho se faltarem.
+CREATE TABLE IF NOT EXISTS opcaocriterio (
+  id CHAR(36) PRIMARY KEY,
+  criterioId CHAR(36) NOT NULL,
+  valor INT NOT NULL,
+  descricao VARCHAR(255) NOT NULL DEFAULT '',
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_opcao_criterio_valor (criterioId, valor),
+  FOREIGN KEY (criterioId) REFERENCES criteriocliente(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- nivel: N1 | N2 | N3 | N4
 CREATE TABLE IF NOT EXISTS faixanivelcliente (
   id CHAR(36) PRIMARY KEY,
@@ -98,7 +111,7 @@ CREATE TABLE IF NOT EXISTS clientetipo (
   FOREIGN KEY (tipoClienteId) REFERENCES tipocliente(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- valor: 1-5 ; mesReferencia: "YYYY-MM" ou NULL (modo estático, vale até reavaliar)
+-- valor: nota de uma das opções do critério (opcaocriterio.valor) ; mesReferencia: "YYYY-MM" ou NULL (modo estático, vale até reavaliar)
 CREATE TABLE IF NOT EXISTS pontuacaocriteriocliente (
   id CHAR(36) PRIMARY KEY,
   clienteId CHAR(36) NOT NULL,

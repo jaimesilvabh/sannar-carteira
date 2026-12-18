@@ -7,6 +7,7 @@ use Sannar\Database;
 use Sannar\Http;
 use Sannar\HttpException;
 use Sannar\Rbac;
+use Sannar\Services\OpcoesCriterio;
 use Sannar\Services\Scoring;
 
 class DashboardColaboradorController
@@ -57,18 +58,23 @@ class DashboardColaboradorController
             }
         }
 
+        $opcoesPorCriterio = OpcoesCriterio::porCriterios(array_column($criterios, 'id'));
         $raioXPorCriterio = [];
         foreach ($criterios as $criterio) {
-            $distribuicao = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
+            $opcoes = $opcoesPorCriterio[$criterio['id']] ?? [];
+            $distribuicao = [];
+            foreach ($opcoes as $o) {
+                $distribuicao[$o['valor']] = 0;
+            }
             foreach ($clienteIds as $cid) {
                 $detalhe = $pontuacoes[$cid]['detalhePorCriterio'] ?? [];
                 foreach ($detalhe as $d) {
-                    if ($d['criterioId'] === $criterio['id'] && $d['valor']) {
-                        $distribuicao[$d['valor']]++;
+                    if ($d['criterioId'] === $criterio['id'] && $d['valor'] !== null) {
+                        $distribuicao[$d['valor']] = ($distribuicao[$d['valor']] ?? 0) + 1;
                     }
                 }
             }
-            $raioXPorCriterio[] = ['criterioId' => $criterio['id'], 'nome' => $criterio['nome'], 'distribuicao' => $distribuicao];
+            $raioXPorCriterio[] = ['criterioId' => $criterio['id'], 'nome' => $criterio['nome'], 'distribuicao' => (object) $distribuicao, 'opcoes' => $opcoes];
         }
 
         $stmt = $pdo->prepare('SELECT * FROM timesheetmensal WHERE colaboradorId=? AND ano=? AND ativo=1');
