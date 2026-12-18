@@ -8,6 +8,7 @@ use Sannar\Database;
 use Sannar\Http;
 use Sannar\HttpException;
 use Sannar\Rbac;
+use Sannar\Services\OpcoesCriterio;
 use Sannar\Uuid;
 
 class CriteriosController
@@ -32,7 +33,14 @@ class CriteriosController
         } else {
             $stmt = Database::get()->query('SELECT * FROM criteriocliente ORDER BY nome ASC');
         }
-        Http::json($stmt->fetchAll());
+        Http::json(self::comOpcoes($stmt->fetchAll()));
+    }
+
+    /** Anexa a cada critério a lista de opções de resposta (nota + texto), ordenada pela nota. */
+    private static function comOpcoes(array $criterios): array
+    {
+        $mapa = OpcoesCriterio::porCriterios(array_column($criterios, 'id'));
+        return array_map(fn($c) => $c + ['opcoes' => $mapa[$c['id']] ?? []], $criterios);
     }
 
     public static function create(array $params): void
@@ -48,6 +56,7 @@ class CriteriosController
         Database::get()->prepare('INSERT INTO criteriocliente (id, nucleoId, nome, descricao, peso, ativo) VALUES (?, ?, ?, ?, ?, 1)')
             ->execute([$id, $nucleoId, $nome, $body['descricao'] ?? null, $peso]);
 
+        OpcoesCriterio::criarPadraoSeVazio($id);
         $criterio = self::find($id);
         Audit::registrar('CRIAR', 'CriterioCliente', $id, $criterio);
         Http::json($criterio, 201);
@@ -97,6 +106,8 @@ class CriteriosController
         }
         $pdo = Database::get();
         $pdo->prepare('DELETE FROM pontuacaocriteriocliente WHERE criterioId = ?')->execute([$params['id']]);
+        OpcoesCriterio::garantirTabela();
+        $pdo->prepare('DELETE FROM opcaocriterio WHERE criterioId = ?')->execute([$params['id']]);
         $pdo->prepare('DELETE FROM criteriocliente WHERE id = ?')->execute([$params['id']]);
         Audit::registrar('EXCLUIR_DEFINITIVO', 'CriterioCliente', $params['id']);
         Http::json(['ok' => true]);

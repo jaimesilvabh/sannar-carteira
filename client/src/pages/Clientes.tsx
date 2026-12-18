@@ -7,6 +7,7 @@ import { Modal } from "../components/Modal";
 import { BatchActionBar } from "../components/BatchActionBar";
 import { InlineEdit } from "../components/InlineEdit";
 import { AtivoToggle } from "../components/AtivoToggle";
+import { opcoesDoCriterio, type OpcaoCriterio } from "../lib/opcoesCriterio";
 
 interface Cliente {
   id: string;
@@ -26,6 +27,7 @@ interface Criterio {
   nome: string;
   peso: number;
   ativo: boolean;
+  opcoes?: OpcaoCriterio[];
 }
 interface TipoCliente {
   id: string;
@@ -267,26 +269,46 @@ function ClienteDetailModal({ clienteId, nucleoId, onClose }: { clienteId: strin
           </div>
 
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-700">Avaliação por critério (1 a 5)</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-700">Avaliação por critério</h3>
             <div className="space-y-2">
               {criterios.map((crit) => {
                 const valorAtual = pontuacaoAtual?.detalhePorCriterio?.find((d) => d.criterioId === crit.id)?.valor ?? null;
+                const opcoes = opcoesDoCriterio(crit);
+                const temTexto = opcoes.some((o) => o.descricao);
+                const opcaoAtual = opcoes.find((o) => o.valor === valorAtual);
                 return (
                   <div key={crit.id} className="flex items-center justify-between gap-3 text-sm">
                     <span className="text-slate-600">{crit.nome}</span>
-                    <div className="flex gap-1">
-                      {[1, 2, 3, 4, 5].map((v) => (
-                        <button
-                          key={v}
-                          className={`h-7 w-7 rounded text-xs font-semibold ${
-                            valorAtual === v ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                          }`}
-                          onClick={() => pontuar.mutate({ criterioId: crit.id, valor: v })}
-                        >
-                          {v}
-                        </button>
-                      ))}
-                    </div>
+                    {temTexto ? (
+                      <select
+                        className="input !w-64 shrink-0"
+                        value={valorAtual === null ? "" : String(valorAtual)}
+                        onChange={(e) => e.target.value !== "" && pontuar.mutate({ criterioId: crit.id, valor: Number(e.target.value) })}
+                      >
+                        <option value="">Não avaliado</option>
+                        {valorAtual !== null && !opcaoAtual && <option value={String(valorAtual)}>{valorAtual} (opção não existe mais)</option>}
+                        {opcoes.map((o) => (
+                          <option key={o.id} value={String(o.valor)}>
+                            {o.valor}
+                            {o.descricao ? ` - ${o.descricao}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="flex gap-1">
+                        {opcoes.map((o) => (
+                          <button
+                            key={o.id}
+                            className={`h-7 min-w-[1.75rem] rounded px-1 text-xs font-semibold ${
+                              valorAtual === o.valor ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                            }`}
+                            onClick={() => pontuar.mutate({ criterioId: crit.id, valor: o.valor })}
+                          >
+                            {o.valor}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}

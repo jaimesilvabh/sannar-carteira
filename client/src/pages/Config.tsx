@@ -4,6 +4,8 @@ import { api } from "../api/client";
 import { useNucleo } from "../lib/NucleoContext";
 import { InlineEdit } from "../components/InlineEdit";
 import { AtivoToggle } from "../components/AtivoToggle";
+import { OpcoesCriterioModal } from "../components/OpcoesCriterioModal";
+import { opcoesDoCriterio, type OpcaoCriterio } from "../lib/opcoesCriterio";
 
 interface Criterio {
   id: string;
@@ -11,6 +13,7 @@ interface Criterio {
   descricao: string | null;
   peso: number;
   ativo: boolean;
+  opcoes?: OpcaoCriterio[];
 }
 interface FaixaCliente {
   id: string;
@@ -80,6 +83,15 @@ function AbaCriterios({ nucleoId }: { nucleoId: string }) {
     queryFn: () => api.get<Criterio[]>(`/criterios?nucleoId=${nucleoId}`),
   });
   const [novoNome, setNovoNome] = useState("");
+  const [editandoOpcoes, setEditandoOpcoes] = useState<Criterio | null>(null);
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternarAberto = (id: string) =>
+    setAbertos((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   const criar = useMutation({
     mutationFn: () => api.post("/criterios", { nucleoId, nome: novoNome, peso: 1 }),
@@ -108,6 +120,32 @@ function AbaCriterios({ nucleoId }: { nucleoId: string }) {
             <tr key={c.id} className="border-b border-slate-50">
               <td className="py-2 pr-2">
                 <InlineEdit value={c.nome} onSave={(v) => atualizar.mutate({ id: c.id, data: { nome: v } })} />
+                {(() => {
+                  const opcoes = opcoesDoCriterio(c);
+                  const aberto = abertos.has(c.id);
+                  return (
+                    <div className="mt-0.5 text-xs">
+                      <button className="text-slate-500 hover:text-slate-700" onClick={() => alternarAberto(c.id)}>
+                        {aberto ? "▾" : "▸"} Ver as {opcoes.length} opções de resposta
+                      </button>
+                      {c.opcoes !== undefined && (
+                        <button className="ml-3 text-brand-700 hover:underline" onClick={() => setEditandoOpcoes(c)}>
+                          Editar opções
+                        </button>
+                      )}
+                      {aberto && (
+                        <ul className="mt-1 space-y-0.5 pl-3 text-slate-500">
+                          {opcoes.map((o) => (
+                            <li key={o.id}>
+                              {o.valor}
+                              {o.descricao ? ` - ${o.descricao}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })()}
               </td>
               <td className="py-2 pr-2">
                 <InlineEdit value={c.peso} type="number" step="0.1" onSave={(v) => atualizar.mutate({ id: c.id, data: { peso: Number(v) } })} />
@@ -119,6 +157,8 @@ function AbaCriterios({ nucleoId }: { nucleoId: string }) {
           ))}
         </tbody>
       </table>
+
+      {editandoOpcoes && <OpcoesCriterioModal criterio={editandoOpcoes} nucleoId={nucleoId} onClose={() => setEditandoOpcoes(null)} />}
 
       <div className="mt-4 flex gap-2">
         <input className="input" placeholder="Novo critério..." value={novoNome} onChange={(e) => setNovoNome(e.target.value)} />
@@ -151,8 +191,9 @@ function AbaFaixasCliente({ nucleoId }: { nucleoId: string }) {
         <p className="text-xs text-slate-500">
           Nível do cliente = soma (pontuação × peso) dos critérios avaliados. Se você mudar os pesos dos critérios, as
           faixas abaixo podem ficar descalibradas — clique em "Recalcular automaticamente" para redividir a escala com
-          base na nota média por critério (N1 = média &lt;2, N2 = 2–3, N3 = 3–4, N4 = 4–5), em vez de editar os limites
-          um a um.
+          base na menor e na maior nota de cada critério (com as notas padrão 1 a 5: N1 = média &lt;2, N2 = 2–3, N3 = 3–4,
+          N4 = 4–5), em vez de editar os limites um a um. Faça isso também depois de incluir, excluir ou mudar a nota de
+          opções de resposta.
         </p>
         <button className="btn-secondary shrink-0" disabled={recalibrar.isPending} onClick={() => recalibrar.mutate()}>
           {recalibrar.isPending ? "Recalculando..." : "Recalcular automaticamente"}

@@ -2,12 +2,17 @@
 
 require __DIR__ . '/../vendor/autoload.php';
 
+// HttpException mora dentro de Http.php: carrega o arquivo já no início para que um erro 4xx lançado
+// antes de qualquer uso de Http (ex.: "não encontrado") chegue como 4xx, e não como erro 500.
+class_exists(\Sannar\Http::class);
+
 use Sannar\Config;
 use Sannar\Http;
 use Sannar\Router;
 use Sannar\Controllers\AuthController;
 use Sannar\Controllers\NucleosController;
 use Sannar\Controllers\CriteriosController;
+use Sannar\Controllers\OpcoesCriterioController;
 use Sannar\Controllers\FaixasClienteController;
 use Sannar\Controllers\FaixasColaboradorController;
 use Sannar\Controllers\TiposClienteController;
@@ -76,6 +81,10 @@ $router->post('/criterios', [CriteriosController::class, 'create']);
 $router->put('/criterios/{id}', [CriteriosController::class, 'update']);
 $router->delete('/criterios/{id}', [CriteriosController::class, 'delete']);
 $router->delete('/criterios/{id}/definitivo', [CriteriosController::class, 'deleteDefinitivo']);
+$router->get('/criterios/{id}/opcoes', [OpcoesCriterioController::class, 'list']);
+$router->post('/criterios/{id}/opcoes', [OpcoesCriterioController::class, 'create']);
+$router->put('/criterios/{id}/opcoes/{opcaoId}', [OpcoesCriterioController::class, 'update']);
+$router->delete('/criterios/{id}/opcoes/{opcaoId}', [OpcoesCriterioController::class, 'delete']);
 
 // Faixas de nível do cliente
 $router->get('/faixas-cliente', [FaixasClienteController::class, 'list']);

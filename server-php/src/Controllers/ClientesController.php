@@ -8,6 +8,7 @@ use Sannar\Database;
 use Sannar\Http;
 use Sannar\HttpException;
 use Sannar\Rbac;
+use Sannar\Services\OpcoesCriterio;
 use Sannar\Services\Scoring;
 use Sannar\Uuid;
 
@@ -186,10 +187,7 @@ class ClientesController
         $nucleoId = Http::required($body, 'nucleoId');
         Rbac::assertNucleoAccess($nucleoId);
         $criterioId = Http::required($body, 'criterioId');
-        $valor = (int) Http::required($body, 'valor');
-        if ($valor < 1 || $valor > 5) {
-            throw new HttpException(400, 'valor deve estar entre 1 e 5');
-        }
+        $valor = self::validarValorCriterio($criterioId, $nucleoId, Http::required($body, 'valor'));
 
         $id = Uuid::v4();
         Database::get()->prepare('INSERT INTO pontuacaocriteriocliente (id, clienteId, nucleoId, criterioId, valor, mesReferencia, createdAt) VALUES (?, ?, ?, ?, ?, ?, NOW())')
@@ -294,10 +292,7 @@ class ClientesController
         $nucleoId = Http::required($body, 'nucleoId');
         Rbac::assertNucleoAccess($nucleoId);
         $criterioId = Http::required($body, 'criterioId');
-        $valor = (int) Http::required($body, 'valor');
-        if ($valor < 1 || $valor > 5) {
-            throw new HttpException(400, 'valor deve estar entre 1 e 5');
-        }
+        $valor = self::validarValorCriterio($criterioId, $nucleoId, Http::required($body, 'valor'));
         self::assertAcessoClientes($ids);
 
         $pdo = Database::get();
@@ -307,6 +302,24 @@ class ClientesController
         }
         Audit::registrar('AVALIAR_LOTE', 'PontuacaoCriterioCliente', null, ['ids' => $ids, 'nucleoId' => $nucleoId, 'criterioId' => $criterioId, 'valor' => $valor]);
         Http::json(['afetados' => count($ids)]);
+    }
+
+    /** A nota precisa ser uma das opções de resposta cadastradas para o critério (Configuração → Critérios). */
+    private static function validarValorCriterio(string $criterioId, string $nucleoId, mixed $valorBruto): int
+    {
+        $criterio = CriteriosController::find($criterioId);
+        if (!$criterio || $criterio['nucleoId'] !== $nucleoId) {
+            throw new HttpException(400, 'Critério não encontrado neste núcleo');
+        }
+        if (!is_numeric($valorBruto)) {
+            throw new HttpException(400, 'valor inválido');
+        }
+        $valor = (int) $valorBruto;
+        $validas = OpcoesCriterio::notasValidas($criterioId);
+        if (!in_array($valor, $validas, true)) {
+            throw new HttpException(400, 'Nota ' . $valor . ' não é uma opção deste critério (opções: ' . implode(', ', $validas) . ')');
+        }
+        return $valor;
     }
 
     private static function assertAcessoCliente(string $clienteId): void
